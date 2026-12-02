@@ -373,6 +373,7 @@ window.nw28={
   me:async()=>tok()?await rpc('keu_me',{p_token:tok()}):null,
   users:async()=>(await rpc('keu_users_list',{p_token:tok()})).users,
   setAkses:(u,a)=>rpc('keu_set_akses',{p_token:tok(),p_user:u,p_akses:a}),
+  setRole:(u,r)=>rpc('keu_set_role',{p_token:tok(),p_user:u,p_role:r}),
   log:async b=>(await rpc('keu_log_list',{p_token:tok(),p_before:b||null})).log,
   passwd:async(o,n)=>(await rpc('keu_passwd',{p_token:tok(),p_old:o,p_new:n})).status
 };
@@ -427,8 +428,8 @@ function bannerKB(){const u=S.trx.filter(kbUrgen);if(!u.length)return'';const te
   return `<div class="banner w kb-ingat"><span class="grow"><b>⚠ Jangan lupa bayar kontrabon:</b> ${tel.length?`<b>${tel.length} nota sudah lewat jatuh tempo (${rp(sum(tel))})</b>`:''}${tel.length&&u.length>tel.length?' · ':''}${u.length>tel.length?`${u.length-tel.length} nota jatuh tempo ≤3 hari (${rp(sum(u)-sum(tel))})`:''}</span><button class="btn" data-act="kb-urgen">Lihat &amp; bayar</button></div>`}
 function renderHead(){
   const on=!!UI.user;
-  $('#tabs').innerHTML=on?TABS.concat(OWN()?[['akses','Akses Admin']]:[]).concat(S.role&&!ADM()?[['riwayat','Riwayat']]:[]).map(([k,l])=>`<button data-tab="${k}"${UI.tab===k?' aria-current="page"':''}>${l}${k==='kontrabon'?badgeKB():''}</button>`).join(''):'';
-  document.body.classList.toggle('out',!on);{const c=document.getElementById('crumb'),d=document.getElementById('crumbDate'),t=TABS.concat([['akses','Akses Admin'],['riwayat','Riwayat']]).find(x=>x[0]===UI.tab);if(c)c.textContent=t?t[1]:'Ringkasan';if(d)d.textContent=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
+  $('#tabs').innerHTML=on?TABS.concat(OWN()?[['akses','Akses Pengguna']]:[]).concat(S.role&&!ADM()?[['riwayat','Riwayat']]:[]).map(([k,l])=>`<button data-tab="${k}"${UI.tab===k?' aria-current="page"':''}>${l}${k==='kontrabon'?badgeKB():''}</button>`).join(''):'';
+  document.body.classList.toggle('out',!on);{const c=document.getElementById('crumb'),d=document.getElementById('crumbDate'),t=TABS.concat([['akses','Akses Pengguna'],['riwayat','Riwayat']]).find(x=>x[0]===UI.tab);if(c)c.textContent=t?t[1]:'Ringkasan';if(d)d.textContent=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}
   $('#who').innerHTML=on?`<span>Masuk sebagai <b>${esc(NAMA[UI.user]||UI.user)}</b>${S.role?` <span class="pill ${OWN()?'gr':'ws'}">${PERAN[S.role]}</span>`:''}</span><button data-act="sandi">Ganti password</button><button data-act="keluar">Keluar</button>`:'';
 }
 function render(){
@@ -1054,14 +1055,17 @@ function vAkses(){
   if(!OWN())return '<section class="panel empty">Halaman ini hanya untuk owner.</section>';
   if(!S.users){muatUsers();return '<section class="panel muted">Memuat daftar pengguna…</section>'}
   UI.akses=UI.akses||{};
-  return `<div class="row"><h2 class="grow">Akses Admin</h2></div>
-  <div class="small muted">Centang proyek yang boleh dilihat dan diinput tiap admin. Admin tidak bisa melihat proyek lain dan overhead kantor, dan tidak bisa menambah atau mengubah proyek dan RAB.</div>
+  return `<div class="row"><h2 class="grow">Akses Pengguna</h2></div>
+  <div class="small muted">Staf melihat dan menginput semua proyek. Admin hanya proyek yang dicentang: tidak bisa melihat proyek lain dan overhead kantor, dan tidak bisa menambah atau mengubah proyek dan RAB. Owner bisa memindah staf ke admin dan sebaliknya.</div>
   <div class="grid2" style="align-items:start">${S.users.map(u=>{const nm=esc(NAMA[u.user]||u.user),pill=`<span class="pill ${u.role==='owner'?'gr':u.role==='admin'?'ws':'off'}">${PERAN[u.role]||u.role}</span>`;
-    if(u.role!=='admin')return `<article class="panel"><div class="k-head"><h3>${nm}</h3>${pill}</div><div class="small muted">${u.role==='owner'?'Pemilik. Melihat dan mengatur semua proyek.':'Melihat dan menginput semua proyek.'}</div></article>`;
+    if(u.role==='owner')return `<article class="panel"><div class="k-head"><h3>${nm}</h3>${pill}</div><div class="small muted">Pemilik. Melihat dan mengatur semua proyek.</div></article>`;
+    if(u.role!=='admin')return `<article class="panel"><div class="k-head"><h3>${nm}</h3>${pill}<span class="small muted" style="margin-left:auto">username: ${esc(u.user)}</span></div><div class="small muted">Melihat dan menginput semua proyek.</div>
+      <div class="row"><button class="btn pri" data-act="set-peran" data-id="${esc(u.user)}" data-role="admin">Atur proyek yang boleh diakses</button></div></article>`;
     const set=UI.akses[u.user]||new Set(u.akses||[]);
     return `<article class="panel"><div class="k-head"><h3>${nm}</h3>${pill}<span class="small muted" style="margin-left:auto">username: ${esc(u.user)}</span></div>
       <div class="ak-list">${S.proyek.length?S.proyek.map(p=>`<label class="ak"><input type="checkbox" id="ak-${esc(u.user)}-${p.id}" data-ak="${esc(u.user)}" value="${p.id}"${set.has(p.id)?' checked':''}><i class="dot" style="background:${warnaP(p.id)}"></i><span>${esc(p.nama)}</span></label>`).join(''):'<div class="empty">Belum ada proyek.</div>'}</div>
-      <div class="row"><span class="small muted grow" id="akn-${esc(u.user)}">${set.size} dari ${S.proyek.length} proyek dipilih</span><button class="btn pri" data-act="simpan-akses" data-id="${esc(u.user)}">Simpan akses</button></div></article>`}).join('')}</div>`;
+      <div class="row"><span class="small muted grow" id="akn-${esc(u.user)}">${set.size} dari ${S.proyek.length} proyek dipilih</span><button class="btn pri" data-act="simpan-akses" data-id="${esc(u.user)}">Simpan akses</button></div>
+      <div class="row"><button class="btn" data-act="set-peran" data-id="${esc(u.user)}" data-role="staff">Buka semua proyek (jadikan Staf)</button></div></article>`}).join('')}</div>`;
 }
 let usersLoading=false;
 function muatUsers(){if(usersLoading||!OWN()||!window.nw28)return;usersLoading=true;window.nw28.users().then(u=>{S.users=u||[];usersLoading=false;render()},()=>{usersLoading=false;S.users=S.users||[];toast('Gagal memuat daftar pengguna.')})}
@@ -1078,7 +1082,7 @@ function muatLog(lanjut){
   window.nw28.log(before).then(l=>{l=l||[];S.log=(lanjut&&S.log?S.log:[]).concat(l);S.logHabis=l.length<200;logLoading=false;render()},()=>{logLoading=false;S.log=S.log||[];toast('Gagal memuat riwayat.')});
 }
 const LBL={tanggal:'Tanggal',jenis:'Jenis',nominal:'Nominal',proyek:'Proyek',kategori:'Kategori',ket:'Keterangan',pihak:'Pihak',bank:'Bank/metode',catatan:'Catatan',nama:'Nama proyek',klien:'Klien',rab:'RAB',status:'Status',tipe:'Tipe proyek',fee:'Fee (%)',rabList:'Rincian RAB'};
-const AKSI={tambah:['Tambah','gr'],ubah:['Ubah','ws'],hapus:['Hapus','bad'],impor:['Impor','wr'],akses:['Akses admin','ws'],bukti:['Foto bukti','off'],password:['Ganti password','off']};
+const AKSI={tambah:['Tambah','gr'],ubah:['Ubah','ws'],hapus:['Hapus','bad'],impor:['Impor','wr'],akses:['Akses admin','ws'],peran:['Peran','ws'],bukti:['Foto bukti','off'],password:['Ganti password','off']};
 function nilaiLog(k,v){if(v==null||v==='')return '–';if(k==='rabList')return Array.isArray(v)&&v.length?v.map(r=>`${r.nama} ${rp(+r.nilai||0)}${r.skema?' ('+r.skema+')':''}`).join('; '):'–';if(k==='nominal'||k==='rab')return rp(+v);if(k==='tanggal')return tgl(v);if(k==='proyek')return namaP(v);if(k==='jenis')return v==='masuk'?'Pemasukan':'Pengeluaran';if(k==='status')return v==='selesai'?'Selesai':'Berjalan';return String(v)}
 function waktuLog(iso){const d=new Date(iso);return `${d.getDate()} ${BLN[d.getMonth()]} ${d.getFullYear()}, ${String(d.getHours()).padStart(2,'0')}.${String(d.getMinutes()).padStart(2,'0')}`}
 function isiLog(e){
@@ -1086,6 +1090,7 @@ function isiLog(e){
   if(e.aksi==='impor')return `<b>${d.jumlah} transaksi diimpor</b><span class="sub">${esc(d.sumber||'')}${pn?' · '+esc(pn):''} · masuk ${rp(+d.masuk||0)} · keluar ${rp(+d.keluar||0)}</span>`;
   if(e.aksi==='akses'){const a=new Set((e.sebelum&&e.sebelum.akses)||[]),b=new Set((e.sesudah&&e.sesudah.akses)||[]),plus=[...b].filter(x=>!a.has(x)),min=[...a].filter(x=>!b.has(x));
     return `<b>Akses ${esc(NAMA[e.doc]||e.doc)}</b><span class="sub">${plus.length?'Dibuka: '+plus.map(x=>esc(namaP(x))).join(', '):''}${plus.length&&min.length?' · ':''}${min.length?'Ditutup: '+min.map(x=>esc(namaP(x))).join(', '):''}${!plus.length&&!min.length?'Tidak ada perubahan':''}</span>`}
+  if(e.aksi==='peran')return `<b>Peran ${esc(NAMA[e.doc]||e.doc)}</b><span class="sub">${esc(PERAN[(e.sebelum||{}).role]||'')} → ${esc(PERAN[(e.sesudah||{}).role]||'')}</span>`;
   if(e.aksi==='password')return `<b>Ganti password</b>`;
   if(e.aksi==='bukti')return `<b>Foto bukti transaksi</b>${pn?`<span class="sub">${esc(pn)}</span>`:''}`;
   if(e.coll==='proyek')return `<b>Proyek ${esc(d.nama||'')}</b><span class="sub">RAB ${rp(+d.rab||0)}${d.klien?' · '+esc(d.klien):''}</span>`;
@@ -1309,6 +1314,8 @@ document.addEventListener('click',async ev=>{
     case 'log-lagi':b.disabled=true;muatLog(true);break;
     case 'simpan-akses':{const set=(UI.akses||{})[id]||new Set(((S.users||[]).find(x=>x.user===id)||{}).akses||[]);b.disabled=true;
       window.nw28.setAkses(id,[...set]).then(()=>{toast('Akses '+(NAMA[id]||id)+' disimpan');S.users=null;if(UI.akses)delete UI.akses[id];render()},()=>{b.disabled=false;toast('Gagal menyimpan akses. Coba lagi.')});break}
+    case 'set-peran':{const r=b.dataset.role;b.disabled=true;
+      window.nw28.setRole(id,r).then(j=>{if(!j||j.status!=='ok')throw 0;toast((NAMA[id]||id)+(r==='admin'?' sekarang Admin. Centang proyeknya lalu Simpan akses.':' sekarang Staf (semua proyek).'));S.users=null;if(UI.akses)delete UI.akses[id];render()}).catch(()=>{b.disabled=false;toast('Gagal mengubah peran. Coba lagi.')});break}
     case 'sandi':buka('sandi');break;
     case 'unduh':unduh(b.dataset.fmt,b);break;
     case 'scan':buka('scan');break;

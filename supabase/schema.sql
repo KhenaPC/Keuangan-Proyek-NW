@@ -38,3 +38,22 @@ revoke all on public.keu_users, public.keu_fail, public.keu_docs, public.keu_ses
 
 -- Isi fungsi keu_* ada di riwayat migrasi proyek Supabase:
 -- keu_tables, keu_session_lookup, keu_read_functions, keu_write_function, keu_auth_and_archive, keu_roles_akses, keu_riwayat_log.
+
+-- keu_set_role: owner memindah pengguna antara staff (semua proyek) dan admin (proyek tertentu). Dicatat di keu_log aksi 'peran'.
+create or replace function public.keu_set_role(p_token text, p_user text, p_role text)
+ returns jsonb language plpgsql security definer set search_path to ''
+as $function$
+declare v_user text := public.keu_user(p_token); v_old text; v_target text := lower(trim(p_user));
+begin
+  if v_user is null then return jsonb_build_object('status','auth'); end if;
+  if (select role from public.keu_users where username = v_user) <> 'owner' then return jsonb_build_object('status','forbidden'); end if;
+  if p_role not in ('staff','admin') then return jsonb_build_object('status','invalid'); end if;
+  select role into v_old from public.keu_users where username = v_target and role <> 'owner';
+  if not found then return jsonb_build_object('status','invalid'); end if;
+  update public.keu_users set role = p_role where username = v_target;
+  insert into public.keu_log (username, aksi, coll, doc_id, sebelum, sesudah)
+  values (v_user, 'peran', 'user', v_target, jsonb_build_object('role', v_old), jsonb_build_object('role', p_role));
+  return jsonb_build_object('status','ok');
+end $function$;
+revoke all on function public.keu_set_role(text,text,text) from public;
+grant execute on function public.keu_set_role(text,text,text) to anon, authenticated;
